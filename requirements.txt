@@ -1,0 +1,11 @@
+PyYAML
+tensorboard
+scipy
+ultralytics-thop
+transformers
+einops
+prettytable
+PyWavelets
+polars
+pycocotools
+tidecv

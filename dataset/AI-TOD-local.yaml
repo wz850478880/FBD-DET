@@ -1,0 +1,18 @@
+# AI-TOD dataset template in YOLO detection format.
+# Replace /path/to/AI-TOD with your local dataset root.
+
+path: /path/to/AI-TOD
+train: images/train
+val: images/val
+test: images/test
+
+nc: 8
+names:
+  0: airplane
+  1: bridge
+  2: storage-tank
+  3: ship
+  4: swimming-pool
+  5: vehicle
+  6: person
+  7: wind-mill

@@ -1,0 +1,65 @@
+nc: 80 # number of classes
+scales:
+  # [depth, width, max_channels]
+  n: [0.50, 0.25, 1024]
+  # s: [0.50, 0.50, 1024]
+  # m: [0.50, 1.00, 512]
+  # l: [1.00, 1.00, 512]
+  # x: [1.00, 1.50, 512]
+
+# YOLO12n backbone
+backbone:
+  # [from, repeats, module, args]
+  - [-1, 1, Conv, [64, 3, 2]] # 0-P1/2
+  - [-1, 1, Conv, [128, 3, 2]] # 1-P2/4
+  - [-1, 2, C3k2, [256, False, 0.25]] # 2
+  - [-1, 1, Conv, [256, 3, 2]] # 3-P3/8
+  - [-1, 2, C3k2, [512, False, 0.25]] # 4-P3/8
+  - [-1, 1, Conv, [512, 3, 2]] # 5-P4/16
+  - [-1, 4, A2C2f, [512, True, 4]] # 6-P4/16
+  - [-1, 1, Conv, [1024, 3, 2]] # 7-P5/32
+  - [-1, 4, A2C2f, [1024, True, 1]] # 8-P5/32
+
+# YOLO12n head with TBDS + DSI
+head:
+  # -------------------------------------------------------
+  # Innovation 1: TBDS / TBCSR
+  # Input:  P3 / P4 / P5 = [4, 6, 8]
+  # Output: enhanced P4 / enhanced P5
+  # -------------------------------------------------------
+  - [[4, 6, 8], 1, TBDSMulti, [32, 5, 3, 7, 0.05, True]] # 9-TBDS
+  - [9, 1, SelectIndex, [0]] # 10-enhanced P4/16
+  - [9, 1, SelectIndex, [1]] # 11-enhanced P5/32
+
+  # -------------------------------------------------------
+  # Innovation 2: DSI / SSDI
+  # Input:  original P3 + enhanced P4 + enhanced P5
+  # Output: DSI-enhanced P4 / DSI-enhanced P5
+  # -------------------------------------------------------
+  - [[4, 10, 11], 1, TBDSDSIMulti, [32, 5, 3, 7, 0.05, True]] # 12-DSI
+  - [12, 1, SelectIndex, [0]] # 13-DSI-enhanced P4/16
+  - [12, 1, SelectIndex, [1]] # 14-DSI-enhanced P5/32
+
+  # -------------------------------------------------------
+  # YOLO12 original top-down path with DSI-enhanced P5/P4
+  # -------------------------------------------------------
+  - [14, 1, nn.Upsample, [None, 2, "nearest"]] # 15
+  - [[-1, 13], 1, Concat, [1]] # 16 cat DSI-enhanced P4
+  - [-1, 2, A2C2f, [512, False, -1]] # 17
+
+  - [-1, 1, nn.Upsample, [None, 2, "nearest"]] # 18
+  - [[-1, 4], 1, Concat, [1]] # 19 cat original P3
+  - [-1, 2, A2C2f, [256, False, -1]] # 20-P3/8-small
+
+  # -------------------------------------------------------
+  # YOLO12 original bottom-up path
+  # -------------------------------------------------------
+  - [-1, 1, Conv, [256, 3, 2]] # 21
+  - [[-1, 17], 1, Concat, [1]] # 22 cat head P4
+  - [-1, 2, A2C2f, [512, False, -1]] # 23-P4/16-medium
+
+  - [-1, 1, Conv, [512, 3, 2]] # 24
+  - [[-1, 14], 1, Concat, [1]] # 25 cat DSI-enhanced P5
+  - [-1, 2, C3k2, [1024, True]] # 26-P5/32-large
+
+  - [[20, 23, 26], 1, Detect, [nc]] # 27-Detect(P3, P4, P5)

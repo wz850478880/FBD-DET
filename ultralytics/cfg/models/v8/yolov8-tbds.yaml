@@ -1,0 +1,78 @@
+# Ultralytics YOLOv8n with FBD-Det
+# TBCSR + SSDI + FBDR
+
+nc: 80 # number of classes
+
+scales:
+  # [depth, width, max_channels]
+  n: [0.33, 0.25, 1024]
+  # s: [0.33, 0.50, 1024]
+  # m: [0.67, 0.75, 768]
+  # l: [1.00, 1.00, 512]
+  # x: [1.00, 1.25, 512]
+
+# YOLOv8n backbone
+backbone:
+  # [from, repeats, module, args]
+  - [-1, 1, Conv, [64, 3, 2]] # 0-P1/2
+  - [-1, 1, Conv, [128, 3, 2]] # 1-P2/4
+  - [-1, 3, C2f, [128, True]] # 2
+  - [-1, 1, Conv, [256, 3, 2]] # 3-P3/8
+  - [-1, 6, C2f, [256, True]] # 4-P3/8
+  - [-1, 1, Conv, [512, 3, 2]] # 5-P4/16
+  - [-1, 6, C2f, [512, True]] # 6-P4/16
+  - [-1, 1, Conv, [1024, 3, 2]] # 7-P5/32
+  - [-1, 3, C2f, [1024, True]] # 8
+  - [-1, 1, SPPF, [1024, 5]] # 9-P5/32
+
+# YOLOv8n head with FBD-Det
+head:
+  # -------------------------------------------------------
+  # Innovation 1: TBCSR / TBDSMulti
+  # Input:  P3 / P4 / P5 = [4, 6, 9]
+  # Output: Enhanced P4 / Enhanced P5
+  # -------------------------------------------------------
+  - [[4, 6, 9], 1, TBDSMulti, [32, 5, 3, 7, 0.05, True]] # 10-TBCSR/TBDS
+  - [10, 1, SelectIndex, [0]] # 11-Enhanced P4/16
+  - [10, 1, SelectIndex, [1]] # 12-Enhanced P5/32
+
+  # -------------------------------------------------------
+  # Innovation 2: SSDI / TBDSDSIMulti
+  # Input:  Original P3 + Enhanced P4 + Enhanced P5
+  # Output: DSI-enhanced P4 / DSI-enhanced P5
+  # -------------------------------------------------------
+  - [[4, 11, 12], 1, TBDSDSIMulti, [32, 5, 3, 7, 0.05, True]] # 13-SSDI/DSI
+  - [13, 1, SelectIndex, [0]] # 14-DSI-enhanced P4/16
+  - [13, 1, SelectIndex, [1]] # 15-DSI-enhanced P5/32
+
+  # -------------------------------------------------------
+  # Innovation 3: FBDR
+  # Recalibrate foreground-background responses on P4/P5
+  # -------------------------------------------------------
+  - [14, 1, FBDR, [32, 3, 7, 0.03, 0.04, True]] # 16-Recalibrated P4/16
+  - [15, 1, FBDR, [32, 3, 7, 0.03, 0.04, True]] # 17-Recalibrated P5/32
+
+  # -------------------------------------------------------
+  # YOLOv8 original top-down path
+  # Use Recalibrated P5/P4 and original P3
+  # -------------------------------------------------------
+  - [17, 1, nn.Upsample, [None, 2, "nearest"]] # 18
+  - [[-1, 16], 1, Concat, [1]] # 19 cat Recalibrated P4
+  - [-1, 3, C2f, [512]] # 20-Fused P4/16
+
+  - [-1, 1, nn.Upsample, [None, 2, "nearest"]] # 21
+  - [[-1, 4], 1, Concat, [1]] # 22 cat original P3
+  - [-1, 3, C2f, [256]] # 23-P3/8-small
+
+  # -------------------------------------------------------
+  # YOLOv8 original bottom-up path
+  # -------------------------------------------------------
+  - [-1, 1, Conv, [256, 3, 2]] # 24
+  - [[-1, 20], 1, Concat, [1]] # 25 cat fused P4
+  - [-1, 3, C2f, [512]] # 26-P4/16-medium
+
+  - [-1, 1, Conv, [512, 3, 2]] # 27
+  - [[-1, 17], 1, Concat, [1]] # 28 cat Recalibrated P5
+  - [-1, 3, C2f, [1024]] # 29-P5/32-large
+
+  - [[23, 26, 29], 1, Detect, [nc]] # 30-Detect(P3, P4, P5)

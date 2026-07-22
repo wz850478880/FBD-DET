@@ -1,0 +1,10 @@
+cff-version: 1.2.0
+message: "If you use FBD-DET in your research, please cite the associated paper after publication."
+title: "FBD-DET: Foreground--Background Decoupled Detector for Remote Sensing Small Object Detection"
+authors:
+  - family-names: Wang
+    given-names: Zi
+year: 2026
+license: AGPL-3.0-or-later
+repository-code: "https://github.com/wz850478880/FBD-DET"
+abstract: "Implementation of FBD-DET, a YOLO12n-based remote sensing small-object detector with TBDS, DSI/SSDI, and FBDR modules."
